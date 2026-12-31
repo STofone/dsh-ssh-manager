@@ -103,6 +103,7 @@ dsh plugin --profile web remove dsh-ssh-manager
 - 插件加载后自动启动控制面和 MCP 子进程；DSH 卸载插件时会结束它们。不需要手工执行 `ssh-manager control`。若你另外自行运行了 `ssh-manager control`，插件仍会启动自己的入口（随机端口 + 独立审批 socket），两者互不冲突。
 - 状态自检：`GET /dsh-ssh-manager/` 返回插件名、上游版本与 `controlPlane: ready|starting-or-unavailable`。
 - Files 页面支持从 Windows 浏览器直接拖入文件：拖到右栏（SSH 主机）会上传到远端当前目录，拖到左栏（This machine）会保存到运行 DSH 的这台机器（容器）。仅支持文件，不支持直接拖入文件夹；上传中/失败会在 Files 页面顶部提示。
+- Files 页面下载到访问端：**双击文件**（或选中后按回车、右键 → 打开）即由浏览器直接下载；右栏（SSH 主机）和左栏（This machine）都支持。工具栏/右键里的 **Download** 按钮只是把文件传到另一栏（远程主机 ↔ 运行 DSH 的机器），不是下载到你自己的电脑。
 
 可选环境变量（在启动 DSH 前设置，作用于插件子进程与代理）：
 
@@ -174,7 +175,7 @@ lib/            构建产物（npm 包发布内容；仓库不提交）
 
 验证说明：
 
-- `npm test` 覆盖 40 项：上游引擎/MCP 真实启动并注册 37 个原生工具、`ssh_list_servers` 真实调用、代理的转发/token 注入/SSE/POST/信任围栏/503、本地拖拽上传落盘与路径校验、连接信任与 loopback 判断、工具名与 schema 归一、文本渲染与错误上抛，以及客户端 factory 导出、React 外部依赖与 CSS 作用域/字体内联的构建回归检查。
+- `npm test` 覆盖 46 项：上游引擎/MCP 真实启动并注册 37 个原生工具、`ssh_list_servers` 真实调用、代理的转发/token 注入/SSE/POST/信任围栏/503、本地拖拽上传落盘与路径校验、连接信任与 loopback 判断、工具名与 schema 归一、文本渲染与错误上抛，以及客户端 factory 导出、React 外部依赖与 CSS 作用域/字体内联的构建回归检查。
 - 端到端（浏览器）验证使用独立 `DSH_HOME` 与单独端口启动 DSH，不触碰正在运行的 DSH 实例。
 - 2026-12-31 实测：DSH 0.2.2-rc.5 + 独立 profile 下，浏览器出现 **SSH Manager** 侧栏入口，点击后 `[data-dsh-ssh-manager-root]` 面板渲染且上游样式生效（Tailwind 工具类已作用域化），深浅色随 DSH `data-ds-dark-theme` 切换，无错误面板；控制面状态接口返回 `controlPlane: "ready"`。
 

@@ -141,6 +141,9 @@ const PATCHES = {
     const response = await fetch(url('/api/local/upload', { path }), { method: 'POST', body: file });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? response.statusText);
   },
+
+  /** Stream a file from the control-plane machine to the browser. */
+  downloadUrl: (path: string) => url('/api/local/read', { path }),
 };`,
       1,
       'src/lib/api.ts',
@@ -152,6 +155,19 @@ const PATCHES = {
       code,
       "import 'allotment/dist/style.css';",
       '',
+      1,
+      'src/pages/FilesPage.tsx',
+    );
+    code = replaceCount(
+      code,
+      `  const open = (side: Side) => (file: FileItem) => {
+    if (file.isDirectory) return void load(side, file.path);
+    if (side === 'remote') window.open(remote.downloadUrl(server, file.path), '_blank');
+  };`,
+      `  const open = (side: Side) => (file: FileItem) => {
+    if (file.isDirectory) return void load(side, file.path);
+    window.open(side === 'remote' ? remote.downloadUrl(server, file.path) : local.downloadUrl(file.path), '_blank');
+  };`,
       1,
       'src/pages/FilesPage.tsx',
     );
