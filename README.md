@@ -69,6 +69,9 @@ dsh plugin --profile web add link:/workspace/dsh-ssh-manager
 # 2) 或先打包再安装
 npm pack
 dsh plugin --profile web add ./dsh-ssh-manager-0.1.0.tgz
+# 若宿主 pnpm（如 pnpm 12）因 ssh2/cpu-features 的构建脚本未获批而报 ERR_PNPM_IGNORED_BUILDS：
+# dsh plugin --profile web add --config.strict-dep-builds=false ./dsh-ssh-manager-0.1.0.tgz
+# 这两个依赖的构建脚本是可选的（跳过时 ssh2 使用纯 JS 实现），也可先执行 pnpm approve-builds。
 
 # 3) 重启 DSH Web
 dsh web
