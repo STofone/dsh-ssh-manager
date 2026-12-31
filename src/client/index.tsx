@@ -44,9 +44,8 @@ export function SshManagerIcon({ size }: { size: number; active: boolean }): Rea
       aria-hidden="true"
     >
       <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="1.75" />
-      <path d="M4 5.5h8" />
-      <path d="M4 8h8" />
-      <path d="M4 10.5h4.5" />
+      <path d="M4.5 5.75 6.75 8 4.5 10.25" />
+      <path d="M8.25 10.25h3.25" />
     </svg>
   );
 }

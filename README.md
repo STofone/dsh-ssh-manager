@@ -9,6 +9,18 @@
 
 > 本仓库不是 mcp-ssh-manager 的 fork，也不包含其引擎源码。引擎、控制台 UI 设计、MCP 服务与 37 个工具均来自上游项目 **bvisible/mcp-ssh-manager**；本仓库只提供 DSH 集成胶水层与打包/构建/测试脚本。详见下方「来源与致谢」。
 
+## 界面截图
+
+以下为上游 **bvisible/mcp-ssh-manager v4.9.0** 官方仓库的界面截图与演示（MIT License）；DSH 中嵌入的是同一套控制台 UI，只是外面换成了 DSH 的侧边栏入口与主面板外壳。
+
+<p align="center">
+  <img src="docs/images/upstream/v4-servers-browser.png" alt="mcp-ssh-manager 官方界面截图（Servers 页面，浏览器版）" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/images/upstream/control-plane.gif" alt="mcp-ssh-manager 官方演示：审批、实时命令输出与健康检查" width="900">
+</p>
+
 ## 来源与致谢
 
 本项目的**上游来源**是 [bvisible/mcp-ssh-manager](https://github.com/bvisible/mcp-ssh-manager)（MIT License）：
@@ -85,7 +97,7 @@ dsh plugin --profile web remove dsh-ssh-manager
 
 ## 使用
 
-- 打开 DSH Web，左侧栏出现 **SSH Manager**（图标为服务器机架）。点击后界面在中间主面板打开；首屏使用上游控制台。
+- 打开 DSH Web，左侧栏出现 **SSH Manager**（终端图标）。点击后界面在中间主面板打开；首屏使用上游控制台。
 - 在界面里添加 SSH 主机、分组，设置审批模式与凭据；这些与 `ssh-manager` 命令行/桌面端共用配置。
 - 模型侧工具名为 `ssh_manager_*`，例如 `ssh_manager_execute`、`ssh_manager_list_servers`、`ssh_manager_tunnel_create`。可在 DSH 工具列表里看到 37 个（数量随上游版本变化）。
 - 插件加载后自动启动控制面和 MCP 子进程；DSH 卸载插件时会结束它们。不需要手工执行 `ssh-manager control`。若你另外自行运行了 `ssh-manager control`，插件仍会启动自己的入口（随机端口 + 独立审批 socket），两者互不冲突。
