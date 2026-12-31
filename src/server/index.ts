@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ControlPlaneInfo } from './control-plane.js';
 import { ControlPlaneProcess } from './control-plane.js';
@@ -5,7 +6,8 @@ import { McpBridge } from './mcp-bridge.js';
 import { captureConnection } from './connection-trust.js';
 import { ControlPlaneProxy } from './proxy.js';
 import { buildDshTool, type DshToolDefinition } from './tools.js';
-import { defaultApprovalSocketPath, PLUGIN_ID, ROUTE_PREFIX } from './paths.js';
+import { defaultApprovalSocketPath, PLUGIN_ID, ROUTE_PREFIX, sshManagerDataDir } from './paths.js';
+import { migrateLegacyDataDir } from './data-migration.js';
 
 export const name = PLUGIN_ID;
 export const inject = ['webServer', 'tools', 'systemPrompt'] as const;
@@ -55,11 +57,12 @@ const SYSTEM_PROMPT_SECTION: { name: string; order: number; text: string } = {
     'SSH Manager (dsh-ssh-manager): the ssh_manager_* tools are backed by the mcp-ssh-manager engine. ' +
     'Configure hosts, groups and approvals in the "SSH Manager" panel in the DSH sidebar. ' +
     'Commands that require approval fail closed when the panel/control plane is not running. ' +
-    'Use ssh_manager_list_servers to inspect configured hosts. This plugin reuses the ~/.ssh-manager configuration and credentials.',
+    'Use ssh_manager_list_servers to inspect configured hosts. This plugin reuses the mcp-ssh-manager configuration and credentials (default $DSH_HOME/ssh-manager, fallback ~/.dsh/ssh-manager).',
 };
 
 export function apply(ctx: PluginContext): void {
   const logger = ctx.logger;
+  const dataDir = sshManagerDataDir();
   const socketPath = defaultApprovalSocketPath();
   const getConnection = captureConnection(ctx as Parameters<typeof captureConnection>[0], 'dsh-ssh-manager: connection');
 
@@ -102,6 +105,16 @@ export function apply(ctx: PluginContext): void {
   });
 
   ctx.effect(() => {
+    try {
+      const migration = migrateLegacyDataDir({ targetDir: dataDir });
+      if (migration.migrated) {
+        logger?.info?.(`dsh-ssh-manager: migrated existing data from ${migration.legacyDir} to ${dataDir}`);
+      }
+      mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    } catch (error) {
+      logger?.warn?.(`dsh-ssh-manager: could not prepare data directory ${dataDir}: ${errorText(error)}`);
+    }
+
     routeDispose = ctx.webServer.register({
       kind: 'prefix',
       path: ROUTE_PREFIX,
@@ -120,6 +133,7 @@ export function apply(ctx: PluginContext): void {
       try {
         const control = new ControlPlaneProcess({
           socketPath,
+          dataDir,
           onExit: ({ code, signal }) => {
             if (disposed) return;
             readyState = 'failed';
@@ -137,6 +151,7 @@ export function apply(ctx: PluginContext): void {
 
         const mcp = new McpBridge({
           socketPath,
+          dataDir,
           onStderr: (text) => {
             const trimmed = text.trim();
             if (trimmed) logger?.debug?.(`dsh-ssh-manager mcp: ${trimmed}`);

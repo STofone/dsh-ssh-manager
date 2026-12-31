@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { upstreamPath } from './paths.js';
+import { sshManagerDataDir, upstreamPath } from './paths.js';
 
 export interface ControlPlaneInfo {
   url: string;
@@ -11,6 +11,7 @@ export interface ControlPlaneInfo {
 
 export interface ControlPlaneOptions {
   socketPath: string;
+  dataDir?: string;
   startupTimeoutMs?: number;
   onExit?: (info: { code: number | null; signal: NodeJS.Signals | null }) => void;
 }
@@ -130,6 +131,7 @@ export class ControlPlaneProcess {
       if (value !== undefined) env[key] = value;
     }
     env.SSH_MANAGER_PARENT_WATCH = '1';
+    env.SSH_MANAGER_HOME = this.options.dataDir ?? sshManagerDataDir(process.env);
     env.SSH_MANAGER_APPROVAL_SOCKET = this.options.socketPath;
     return env;
   }

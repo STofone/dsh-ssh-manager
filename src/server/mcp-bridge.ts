@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { upstreamPath } from './paths.js';
+import { sshManagerDataDir, upstreamPath } from './paths.js';
 
 export interface McpToolResult {
   content?: unknown[];
@@ -11,6 +11,7 @@ export interface McpToolResult {
 
 export interface McpBridgeOptions {
   socketPath: string;
+  dataDir?: string;
   requestTimeoutMs?: number;
   onStderr?: (text: string) => void;
 }
@@ -103,6 +104,7 @@ export class McpBridge {
     for (const [key, value] of Object.entries(process.env)) {
       if (value !== undefined) env[key] = value;
     }
+    env.SSH_MANAGER_HOME = this.options.dataDir ?? sshManagerDataDir(process.env);
     env.SSH_MANAGER_APPROVAL_SOCKET = this.options.socketPath;
     return env;
   }

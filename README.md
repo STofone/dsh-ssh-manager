@@ -61,7 +61,7 @@ ssh-manager control（127.0.0.1:随机端口，随机 token）
 1. **只改 DSH 可见的那一层**：浏览器只接触 `/dsh-ssh-manager/*`。上游控制面仍监听回环地址；`token` 由 `ControlPlaneProxy` 在服务端拼接，从未返回给客户端。
 2. **审批归属唯一**：`ssh-manager control` 自己持有审批 socket 与审批状态，插件只是把 MCP 子进程的 `SSH_MANAGER_APPROVAL_SOCKET` 指到该 socket；MCP 工具需要审批时，请求出现在内嵌控制台里等待确认，超时或控制面不在则 fail-closed。插件不维护第二套审批、审计或凭据状态。
 3. **工具名统一前缀**：上游 `ssh_execute` → DSH `ssh_manager_execute`，依此类推；上游工具改名/增删会随 `listTools()` 自动跟随，不写死 37 个名字。
-4. **数据目录复用**：默认直接使用上游的 `~/.ssh-manager`（hosts、groups、vault、audit）；不会迁移或复制用户凭据。
+4. **数据目录默认持久化**：默认使用 `$DSH_HOME/ssh-manager`（`DSH_HOME` 未设置时为 `~/.dsh/ssh-manager`），hosts、groups、vault、audit 都在其中；Docker 只挂载 DSH home（`/root/.dsh`）就能保留。若显式设置 `SSH_MANAGER_HOME`，以该值为准。首次以默认路径启动且目标目录不存在时，会把旧的 `~/.ssh-manager` 状态一次性复制过去（不覆盖已有文件、跳过 socket 与 `transfers`，旧目录保留）；不复制/迁移到用户显式指定的目录。
 5. **独立审批 socket**：插件默认使用 `approval-dsh-ssh-manager.sock`，因此与单独运行的 `ssh-manager control` 或桌面端并存时不抢上游的默认 `approval.sock`。可用 `SSH_MANAGER_APPROVAL_SOCKET` 覆盖。
 
 ## 环境要求
@@ -108,8 +108,20 @@ dsh plugin --profile web remove dsh-ssh-manager
 
 | 变量 | 作用 |
 | --- | --- |
-| `SSH_MANAGER_HOME` | 上游配置/凭据/审计目录，默认 `~/.ssh-manager` |
+| `SSH_MANAGER_HOME` | 上游配置/凭据/审计目录；默认 `$DSH_HOME/ssh-manager`（`DSH_HOME` 未设置时为 `~/.dsh/ssh-manager`） |
 | `SSH_MANAGER_APPROVAL_SOCKET` | 审批 socket 路径，默认 `$SSH_MANAGER_HOME/approval-dsh-ssh-manager.sock` |
+
+### Docker 部署的持久化
+
+DSH 官方/常见容器部署都会持久化 DSH home（容器内 `/root/.dsh`，对应 `DSH_HOME`）和工作区（`/workspace`）。本插件默认把 SSH Manager 数据放进 `$DSH_HOME/ssh-manager`，因此只要继续挂载 `/root/.dsh`，重建容器后主机、凭据、分组、审批与审计都还在；不需要额外挂载 `~/.ssh-manager`。
+
+```yaml
+volumes:
+  - ./dsh-data:/root/.dsh   # DSH_HOME；其中 ssh-manager/ 保存本插件数据
+  - ./workspace:/workspace  # 工作区（可选，但通常也持久化）
+```
+
+如果自定义了 `DSH_HOME` 或显式设置 `SSH_MANAGER_HOME`，请持久化对应目录。旧版本使用 `~/.ssh-manager`，升级后首次启动会自动复制到新默认目录；确认新目录无误后，旧目录可自行删除。
 
 ## 跟进上游更新
 
