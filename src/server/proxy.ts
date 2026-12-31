@@ -7,6 +7,7 @@ import type { ControlPlaneInfo } from './control-plane.js';
 import { ROUTE_PREFIX, upstreamVersion } from './paths.js';
 import type { ConnectionLike } from './connection-trust.js';
 import { isRequestTrusted } from './connection-trust.js';
+import { handleArchive } from './archive.js';
 
 export interface ProxyDeps {
   getConnection: () => ConnectionLike | undefined;
@@ -65,6 +66,12 @@ export class ControlPlaneProxy {
           return;
         }
         await localUpload(req, res, url);
+        return;
+      }
+      // Browser download is served inside the DSH plugin: a single file
+      // streams straight to the browser, directories/selections become a ZIP.
+      if (rest === '/api/archive') {
+        await handleArchive(req, res, this.deps.waitForControlPlane);
         return;
       }
       if (rest === '/' || rest === '') {

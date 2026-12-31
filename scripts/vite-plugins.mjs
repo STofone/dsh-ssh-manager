@@ -7,7 +7,9 @@ export const upstreamUiRoot = path.join(repoRoot, 'upstream/ui');
 
 const VIRTUAL_CSS = 'virtual:dsh-ssh-manager-css';
 const VIRTUAL_PORTAL = 'virtual:dsh-ssh-manager-portal';
+const VIRTUAL_FILES = 'virtual:dsh-ssh-manager-files';
 const PORTAL_IMPORT = `import { usePortalContainer } from '${VIRTUAL_PORTAL}';`;
+const FILES_IMPORT = `import { triggerBrowserDownload, uploadDroppedItems } from '${VIRTUAL_FILES}';`;
 const PORTAL_FILES = new Set([
   'src/components/ui/select.tsx',
   'src/components/ui/popover.tsx',
@@ -151,6 +153,7 @@ const PATCHES = {
   },
 
   'src/pages/FilesPage.tsx'(code) {
+    if (!code.includes(FILES_IMPORT)) code = `${FILES_IMPORT}\n${code}`;
     code = replaceCount(
       code,
       "import 'allotment/dist/style.css';",
@@ -194,9 +197,157 @@ const PATCHES = {
           setError((e as Error).message);
         }
       })();
+    },
+    onNativeItemsDrop: (items: DataTransferItem[], destination?: string) => {
+      const targetDir = destination || pathsRef.current[side];
+      if (!targetDir) return;
+      void (async () => {
+        try {
+          await uploadDroppedItems(items, targetDir, {
+            join: joinPath,
+            mkdir: async (target) => {
+              if (side === 'local') await local.mkdir(target);
+              else await remote.mkdir(server, target);
+            },
+            upload: async (target, file) => {
+              if (side === 'local') await local.upload(target, file);
+              else await remote.upload(server, target, file);
+            },
+            onProgress: (done, total, file) => setTransfer({
+              type: 'transfer', id: 'browser-drop', direction: 'upload', server,
+              done, total, state: 'progress', file,
+            }),
+          });
+          await load(side, pathsRef.current[side]);
+          setTransfer(null);
+        } catch (e) {
+          setTransfer(null);
+          setError((e as Error).message);
+        }
+      })();
+    },
+    onCompress: (items: FileItem[]) => {
+      triggerBrowserDownload({
+        side,
+        server: side === 'remote' ? server : undefined,
+        paths: items.map(item => item.path),
+      }, (message) => setError(message));
     },`,
       1,
       'src/pages/FilesPage.tsx',
+    );
+  },
+
+  'src/components/browser/FilePane.tsx'(code) {
+    code = replaceCount(
+      code,
+      `  onNativeFileDrop?: (files: File[], targetDir: string) => void
+}`,
+      `  onNativeFileDrop?: (files: File[], targetDir: string) => void
+  onNativeItemsDrop?: (items: DataTransferItem[], targetDir: string) => void
+}`,
+      1,
+      'src/components/browser/FilePane.tsx',
+    );
+    code = replaceCount(
+      code,
+      `  onNativeFileDrop
+}: FilePaneProps) {`,
+      `  onNativeFileDrop,
+  onNativeItemsDrop,
+}: FilePaneProps) {`,
+      1,
+      'src/components/browser/FilePane.tsx',
+    );
+    return replaceCount(
+      code,
+      `      // 2. Native OS file drop (Finder / Explorer)
+      if (e.dataTransfer.files.length > 0) {
+        const nativeFiles = Array.from(e.dataTransfer.files)
+        const dropDir = targetDir || currentPath
+        onNativeFileDrop?.(nativeFiles, dropDir)
+      }
+    },
+    [isLocal, currentPath, onDropFiles, onNativeFileDrop]`,
+      `      // 2. Native OS file drop (Finder / Explorer)
+      if (e.dataTransfer.files.length > 0 || e.dataTransfer.items.length > 0) {
+        const nativeFiles = Array.from(e.dataTransfer.files)
+        const dropDir = targetDir || currentPath
+        if (onNativeItemsDrop) onNativeItemsDrop(Array.from(e.dataTransfer.items), dropDir)
+        else onNativeFileDrop?.(nativeFiles, dropDir)
+      }
+    },
+    [isLocal, currentPath, onDropFiles, onNativeFileDrop, onNativeItemsDrop]`,
+      1,
+      'src/components/browser/FilePane.tsx',
+    );
+  },
+
+  'src/components/browser/FilePaneContextMenu.tsx'(code) {
+    return replaceCount(
+      code,
+      `            {!rightClickedFile.isDirectory && onCompress && (
+              <ContextMenuItem
+                onClick={() =>
+                  onCompress(selectedFileItems.length > 0 ? selectedFileItems : [rightClickedFile])
+                }
+              >
+                <FileArchive className="mr-2 h-3.5 w-3.5" />
+                {t('files.contextCompressZip')}
+              </ContextMenuItem>
+            )}`,
+      `            {onCompress && (
+              <ContextMenuItem
+                onClick={() =>
+                  onCompress(selectedFiles.has(rightClickedFile.path) ? selectedFileItems : [rightClickedFile])
+                }
+              >
+                <Download className="mr-2 h-3.5 w-3.5" />
+                {t('files.contextBrowserDownload')}
+              </ContextMenuItem>
+            )}`,
+      1,
+      'src/components/browser/FilePaneContextMenu.tsx',
+    );
+  },
+
+  'src/locales/en.json'(code) {
+    return replaceCount(
+      code,
+      '    "contextCompressZip": "Compress to Zip",',
+      '    "contextBrowserDownload": "Browser download",\n    "contextCompressZip": "Compress to Zip",',
+      1,
+      'src/locales/en.json',
+    );
+  },
+
+  'src/locales/zh-CN.json'(code) {
+    return replaceCount(
+      code,
+      '    "contextCompressZip": "压缩为 ZIP",',
+      '    "contextBrowserDownload": "浏览器下载",\n    "contextCompressZip": "压缩为 ZIP",',
+      1,
+      'src/locales/zh-CN.json',
+    );
+  },
+
+  'src/locales/ja.json'(code) {
+    return replaceCount(
+      code,
+      '    "contextCompressZip": "Zipに圧縮",',
+      '    "contextBrowserDownload": "ブラウザでダウンロード",\n    "contextCompressZip": "Zipに圧縮",',
+      1,
+      'src/locales/ja.json',
+    );
+  },
+
+  'src/locales/fr.json'(code) {
+    return replaceCount(
+      code,
+      '    "contextCompressZip": "Compresser en Zip",',
+      '    "contextBrowserDownload": "Téléchargement navigateur",\n    "contextCompressZip": "Compresser en Zip",',
+      1,
+      'src/locales/fr.json',
     );
   },
 
@@ -224,6 +375,7 @@ export function upstreamPatches() {
     enforce: 'pre',
     resolveId(id) {
       if (id === VIRTUAL_PORTAL) return path.join(repoRoot, 'src/client/portal.ts');
+      if (id === VIRTUAL_FILES) return path.join(repoRoot, 'src/client/files-extension.ts');
       return null;
     },
     load(id) {
