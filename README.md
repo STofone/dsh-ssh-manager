@@ -157,7 +157,10 @@ lib/            构建产物（npm 包发布内容；仓库不提交）
 
 - **已在 Linux 宿主 + DSH 0.2.2-rc.5 实测**（侧栏面板、控制面、原生工具、深/浅色、构建与打包）。
 - **DSH 宿主是 Windows/macOS**：代码按 Node 跨平台编写；Windows 下审批通道使用独立命名管道（`\\.\pipe\mcp-ssh-manager-approval-dsh-ssh-manager`），不落为文件路径。本次没有 Windows/macOS 宿主的实测。Windows 宿主上 `ssh_manager_sync` 依赖本机有 `rsync`（上游要求，Windows 原生路径按上游规则转换）。
-- **SSH 目标是 Windows**：上游 4.9.0 明确支持 `PLATFORM=windows`（PowerShell/cmd 目标）；`ssh_manager_execute`、SFTP、端口转发、数据库等经 ssh2 的工具不依赖远端 shell。但上游按 Linux 语义实现的功能（`ssh_manager_health_check`/监控指标、服务状态、后台进程超时包装、备份目录/钩子等）不保证在 Windows 远端可用，且上游要求 `PLATFORM=windows` 时跳过 `timeout` 包装。本插件未对 Windows 远端做实际验证。
+- **SSH 目标是 Windows**：上游 4.9.0 明确支持 `platform: "windows"`（PowerShell/cmd 目标）。**添加 Windows 主机时必须在服务器设置里把「远程系统 / Remote platform」选为 Windows（或写入 `platform: "windows"`）**；默认的 Linux 语义会让命令包装失败。
+  - 2026-12-31 在 Windows 测试 VM（`192.168.3.29`，Windows 10.0.26300.10251，OpenSSH_for_Windows_9.5，PowerShell 5.1.26100.10248）实测：`ssh_manager_execute`（PowerShell 语法；`cmd /c "..."` 也可）、`ssh_manager_upload`/`ssh_manager_download`、`ssh_manager_tunnel_create`/`list`/`close` 正常；`ssh_manager_list_servers` 正常。
+  - 未支持/受限：`ssh_manager_session_start` 超时（上游会话依赖 POSIX `printf` 标记）；`ssh_manager_health_check` 返回 `unknown`；`ssh_manager_monitor` 仍执行 Linux 命令（`uptime` 等）而报错；`ssh_manager_process_manager` 在 Windows 上失败。这些是上游引擎的 Linux 语义工具，不是本插件引入的问题。
+  - PowerShell 5.1 不支持 `&&`，请用 `;` 或 `cmd /c "..."` 包住 cmd 命令；Windows 远端不依赖宿主是否装有 `rsync`（`ssh_manager_sync` 除外）。
 
 ## 已知限制与设计取舍
 
@@ -167,7 +170,7 @@ lib/            构建产物（npm 包发布内容；仓库不提交）
 - **模型侧文件操作**：上游 mcp-ssh-manager 目前没有独立的 `read_file`/`write_file`/`grep` 原生工具，读写文件通过 `ssh_manager_execute` 执行远端命令完成；本插件不额外发明工具名，避免与上游工具面漂移。
 - **审批审批与工具超时**：插件把 MCP 调用超时设为 30 分钟（`McpBridge` 默认），远高于上游默认审批超时；超时/取消通过 `AbortSignal` 透传。若在 DSH 中取消工具调用，上游 MCP 请求会收到取消信号。
 - **桌面端专属 API 返回 404**：插件以 `SSH_MANAGER_PARENT_WATCH=1` 启动控制面，因此上游的桌面安装、自更新与远程引擎入口（`/api/desktop`、`/api/app-update`、`/api/remote-engine`）按上游设计返回 404；内嵌控制台会忽略这些状态探测，不影响 SSH 功能。
-- **Windows 未验证**；Linux 上控制面以 `127.0.0.1` 随机端口运行。
+- **DSH 宿主 Windows/macOS 未实测**；SSH 远端 Windows 已于 2026-12-31 实测（见「平台说明」）；Linux 上控制面以 `127.0.0.1` 随机端口运行。
 - **版本耦合**：`upstream/.upstream.json` 记录 UI/引擎版本；升级引擎后必须重跑 `npm run build && npm test`。
 
 ## 许可
