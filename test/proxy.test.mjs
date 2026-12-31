@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
+import { readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { ControlPlaneProxy } from '../lib/proxy.js';
 
 function listen(server) {
@@ -133,6 +136,113 @@ test('POST bodies are streamed through to the control plane', async () => {
   }
 });
 
+test('accepts a request admitted by the DSH connection service', async () => {
+  const harness = await startHarness({
+    info: true,
+    connection: { admit: () => ({ peer: { id: 'browser' } }) },
+  });
+  try {
+    const response = await fetch(`${harness.base}/dsh-ssh-manager/api/state`, {
+      headers: { 'x-forwarded-for': '203.0.113.7' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(harness.requests.length, 1);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('SSE responses stay unbuffered and stream both events', async () => {
+  const harness = await startHarness({ info: true });
+  try {
+    const response = await fetch(`${harness.base}/dsh-ssh-manager/api/events`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/);
+    assert.equal(response.headers.get('cache-control'), 'no-cache, no-transform');
+    const text = await response.text();
+    assert.match(text, /data: first/);
+    assert.match(text, /data: second/);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('refuses forged/proxied requests before forwarding', async () => {
+  const harness = await startHarness({ info: true });
+  try {
+    const response = await fetch(`${harness.base}/dsh-ssh-manager/api/state`, {
+      headers: { 'x-forwarded-for': '127.0.0.1' },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(harness.requests.length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('returns 503 with a stable code while the control plane is unavailable', async () => {
+  const harness = await startHarness({ info: false });
+  try {
+    const response = await fetch(`${harness.base}/dsh-ssh-manager/api/state`);
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.code, 'CONTROL_PLANE_UNAVAILABLE');
+    assert.match(body.detail, /control plane not started/);
+    const root = await fetch(`${harness.base}/dsh-ssh-manager/`);
+    assert.equal((await root.json()).controlPlane, 'starting-or-unavailable');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('rejects non-API subpaths and non-GET root requests', async () => {
+  const harness = await startHarness({ info: true });
+  try {
+    const notFound = await fetch(`${harness.base}/dsh-ssh-manager/not-api`);
+    assert.equal(notFound.status, 404);
+    const postRoot = await fetch(`${harness.base}/dsh-ssh-manager/`, { method: 'POST' });
+    assert.equal(postRoot.status, 405);
+    assert.equal(harness.requests.length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('writes browser-dropped files to the local machine through the extension route', async () => {
+  const harness = await startHarness({ info: true });
+  const target = join(tmpdir(), `dsh-ssh-manager-upload-${process.pid}-${Date.now()}.txt`);
+  try {
+    const response = await fetch(`${harness.base}/dsh-ssh-manager/api/local/upload?path=${encodeURIComponent(target)}`, {
+      method: 'POST',
+      body: 'hello from browser',
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    assert.equal(readFileSync(target, 'utf8'), 'hello from browser');
+    // Extension route is served locally; it must not leak the token to upstream.
+    assert.equal(harness.requests.length, 0);
+  } finally {
+    await harness.close();
+    rmSync(target, { force: true });
+  }
+});
+
+test('rejects relative or missing paths on the local upload route', async () => {
+  const harness = await startHarness({ info: true });
+  try {
+    const relative = await fetch(`${harness.base}/dsh-ssh-manager/api/local/upload?path=relative.txt`, {
+      method: 'POST',
+      body: 'x',
+    });
+    assert.equal(relative.status, 400);
+    const missing = await fetch(`${harness.base}/dsh-ssh-manager/api/local/upload`, { method: 'POST', body: 'x' });
+    assert.equal(missing.status, 400);
+    const wrongMethod = await fetch(`${harness.base}/dsh-ssh-manager/api/local/upload?path=/tmp/nope`, { method: 'GET' });
+    assert.equal(wrongMethod.status, 405);
+  } finally {
+    await harness.close();
+  }
+});
 test('SSE responses stay unbuffered and stream both events', async () => {
   const harness = await startHarness({ info: true });
   try {

@@ -123,20 +123,62 @@ const PATCHES = {
   },
 
   'src/lib/api.ts'(code) {
-    return replaceCount(
+    code = replaceCount(
       code,
       'return `${path}?${query}`;',
       'return `/dsh-ssh-manager${path}?${query}`;',
       1,
       'src/lib/api.ts',
     );
+    return replaceCount(
+      code,
+      `  reveal: (path: string) => post('/api/local/reveal', { path }),
+};`,
+      `  reveal: (path: string) => post('/api/local/reveal', { path }),
+
+  /** Browser drag-and-drop: an extension over upstream, backed by dsh-ssh-manager's proxy. */
+  upload: async (path: string, file: Blob): Promise<void> => {
+    const response = await fetch(url('/api/local/upload', { path }), { method: 'POST', body: file });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? response.statusText);
+  },
+};`,
+      1,
+      'src/lib/api.ts',
+    );
   },
 
   'src/pages/FilesPage.tsx'(code) {
-    return replaceCount(
+    code = replaceCount(
       code,
       "import 'allotment/dist/style.css';",
       '',
+      1,
+      'src/pages/FilesPage.tsx',
+    );
+    return replaceCount(
+      code,
+      `    onDropFiles: (items: FileItem[], destination?: string) =>
+      send(side === 'local' ? 'remote' : 'local')(items, destination),`,
+      `    onDropFiles: (items: FileItem[], destination?: string) =>
+      send(side === 'local' ? 'remote' : 'local')(items, destination),
+    // Browser native file drop: upstream FilePane supports it but FilesPage
+    // never wired it for the web build. Upload from the browser to whichever
+    // pane the files were dropped on (local = control-plane machine/container).
+    onNativeFileDrop: (dropped: File[], destination?: string) => {
+      const targetDir = destination || pathsRef.current[side];
+      void (async () => {
+        try {
+          for (const file of dropped) {
+            const target = joinPath(targetDir, file.name);
+            if (side === 'local') await local.upload(target, file);
+            else await remote.upload(server, target, file);
+          }
+          await load(side, pathsRef.current[side]);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      })();
+    },`,
       1,
       'src/pages/FilesPage.tsx',
     );

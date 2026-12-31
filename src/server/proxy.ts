@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createWriteStream } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ControlPlaneInfo } from './control-plane.js';
@@ -53,6 +55,18 @@ export class ControlPlaneProxy {
       }
 
       const rest = url.pathname.slice(ROUTE_PREFIX.length) || '/';
+      // Browser drag-and-drop upload into the "This machine" pane is an
+      // extension over upstream's local API (which has no byte-write route).
+      // The trust fence above already ran, and the local pane is unrestricted
+      // in upstream as well (mkdir/rename/delete accept absolute paths).
+      if (rest === '/api/local/upload') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'method not allowed' });
+          return;
+        }
+        await localUpload(req, res, url);
+        return;
+      }
       if (rest === '/' || rest === '') {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           sendJson(res, 405, { error: 'method not allowed' });
@@ -170,3 +184,19 @@ function isAbortError(error: unknown): boolean {
   return name === 'AbortError' || code === 'ERR_STREAM_PREMATURE_CLOSE' || code === 'ERR_STREAM_DESTROYED';
 }
 
+
+async function localUpload(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  const target = url.searchParams.get('path') || '';
+  if (!target || !isAbsolute(target)) {
+    sendJson(res, 400, { error: 'path must be an absolute file path' });
+    return;
+  }
+  try {
+    await pipeline(req, createWriteStream(target));
+    sendJson(res, 200, { ok: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!res.headersSent) sendJson(res, 502, { error: `local upload failed: ${message}` });
+    else if (!res.writableEnded) res.end();
+  }
+}

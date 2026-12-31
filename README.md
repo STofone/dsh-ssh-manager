@@ -90,6 +90,7 @@ dsh plugin --profile web remove dsh-ssh-manager
 - 模型侧工具名为 `ssh_manager_*`，例如 `ssh_manager_execute`、`ssh_manager_list_servers`、`ssh_manager_tunnel_create`。可在 DSH 工具列表里看到 37 个（数量随上游版本变化）。
 - 插件加载后自动启动控制面和 MCP 子进程；DSH 卸载插件时会结束它们。不需要手工执行 `ssh-manager control`。若你另外自行运行了 `ssh-manager control`，插件仍会启动自己的入口（随机端口 + 独立审批 socket），两者互不冲突。
 - 状态自检：`GET /dsh-ssh-manager/` 返回插件名、上游版本与 `controlPlane: ready|starting-or-unavailable`。
+- Files 页面支持从 Windows 浏览器直接拖入文件：拖到右栏（SSH 主机）会上传到远端当前目录，拖到左栏（This machine）会保存到运行 DSH 的这台机器（容器）。仅支持文件，不支持直接拖入文件夹；上传中/失败会在 Files 页面顶部提示。
 
 可选环境变量（在启动 DSH 前设置，作用于插件子进程与代理）：
 
@@ -149,7 +150,7 @@ lib/            构建产物（npm 包发布内容；仓库不提交）
 
 验证说明：
 
-- `npm test` 覆盖 30 项：上游引擎/MCP 真实启动并注册 37 个原生工具、`ssh_list_servers` 真实调用、代理的转发/token 注入/SSE/POST/信任围栏/503、连接信任与 loopback 判断、工具名与 schema 归一、文本渲染与错误上抛，以及客户端 factory 导出、React 外部依赖与 CSS 作用域/字体内联的构建回归检查。
+- `npm test` 覆盖 40 项：上游引擎/MCP 真实启动并注册 37 个原生工具、`ssh_list_servers` 真实调用、代理的转发/token 注入/SSE/POST/信任围栏/503、本地拖拽上传落盘与路径校验、连接信任与 loopback 判断、工具名与 schema 归一、文本渲染与错误上抛，以及客户端 factory 导出、React 外部依赖与 CSS 作用域/字体内联的构建回归检查。
 - 端到端（浏览器）验证使用独立 `DSH_HOME` 与单独端口启动 DSH，不触碰正在运行的 DSH 实例。
 - 2026-12-31 实测：DSH 0.2.2-rc.5 + 独立 profile 下，浏览器出现 **SSH Manager** 侧栏入口，点击后 `[data-dsh-ssh-manager-root]` 面板渲染且上游样式生效（Tailwind 工具类已作用域化），深浅色随 DSH `data-ds-dark-theme` 切换，无错误面板；控制面状态接口返回 `controlPlane: "ready"`。
 
@@ -171,6 +172,7 @@ lib/            构建产物（npm 包发布内容；仓库不提交）
 - **审批审批与工具超时**：插件把 MCP 调用超时设为 30 分钟（`McpBridge` 默认），远高于上游默认审批超时；超时/取消通过 `AbortSignal` 透传。若在 DSH 中取消工具调用，上游 MCP 请求会收到取消信号。
 - **桌面端专属 API 返回 404**：插件以 `SSH_MANAGER_PARENT_WATCH=1` 启动控制面，因此上游的桌面安装、自更新与远程引擎入口（`/api/desktop`、`/api/app-update`、`/api/remote-engine`）按上游设计返回 404；内嵌控制台会忽略这些状态探测，不影响 SSH 功能。
 - **DSH 宿主 Windows/macOS 未实测**；SSH 远端 Windows 已于 2026-12-31 实测（见「平台说明」）；Linux 上控制面以 `127.0.0.1` 随机端口运行。
+- **浏览器拖入文件**：上游 `FilePane` 已支持原生文件拖放，但上游 `FilesPage` 没有接线（桌面端用 Dock 的 dropped-files 事件）；本插件在构建补丁中补上了 `onNativeFileDrop`。左栏（This machine）上传复用本插件扩展的 `POST /dsh-ssh-manager/api/local/upload?path=<绝对路径>`（上游本地 API 原本没有字节写入接口）；右栏（远端）走上游既有的 `/api/files/write`。目录不会递归上传。
 - **版本耦合**：`upstream/.upstream.json` 记录 UI/引擎版本；升级引擎后必须重跑 `npm run build && npm test`。
 
 ## 许可
