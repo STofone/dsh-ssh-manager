@@ -23,8 +23,14 @@ export function upstreamVersion(): string {
  * The upstream default (`approval.sock`) is deliberately not used so a
  * standalone `ssh-manager control` or desktop app can keep running beside us.
  */
-export function defaultApprovalSocketPath(env: NodeJS.ProcessEnv = process.env): string {
+export function defaultApprovalSocketPath(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string {
   if (env.SSH_MANAGER_APPROVAL_SOCKET) return env.SSH_MANAGER_APPROVAL_SOCKET;
+  // Upstream uses a named pipe on Windows; a filesystem path is POSIX-only.
+  // Keep our own pipe name so a standalone `ssh-manager control` can coexist.
+  if (platform === 'win32') return '\\\\.\\pipe\\mcp-ssh-manager-approval-dsh-ssh-manager';
   const home = env.SSH_MANAGER_HOME || join(homedir(), '.ssh-manager');
   return join(home, 'approval-dsh-ssh-manager.sock');
 }

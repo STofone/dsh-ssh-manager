@@ -153,6 +153,12 @@ lib/            构建产物（npm 包发布内容；仓库不提交）
 - 端到端（浏览器）验证使用独立 `DSH_HOME` 与单独端口启动 DSH，不触碰正在运行的 DSH 实例。
 - 2026-12-31 实测：DSH 0.2.2-rc.5 + 独立 profile 下，浏览器出现 **SSH Manager** 侧栏入口，点击后 `[data-dsh-ssh-manager-root]` 面板渲染且上游样式生效（Tailwind 工具类已作用域化），深浅色随 DSH `data-ds-dark-theme` 切换，无错误面板；控制面状态接口返回 `controlPlane: "ready"`。
 
+## 平台说明
+
+- **已在 Linux 宿主 + DSH 0.2.2-rc.5 实测**（侧栏面板、控制面、原生工具、深/浅色、构建与打包）。
+- **DSH 宿主是 Windows/macOS**：代码按 Node 跨平台编写；Windows 下审批通道使用独立命名管道（`\\.\pipe\mcp-ssh-manager-approval-dsh-ssh-manager`），不落为文件路径。本次没有 Windows/macOS 宿主的实测。Windows 宿主上 `ssh_manager_sync` 依赖本机有 `rsync`（上游要求，Windows 原生路径按上游规则转换）。
+- **SSH 目标是 Windows**：上游 4.9.0 明确支持 `PLATFORM=windows`（PowerShell/cmd 目标）；`ssh_manager_execute`、SFTP、端口转发、数据库等经 ssh2 的工具不依赖远端 shell。但上游按 Linux 语义实现的功能（`ssh_manager_health_check`/监控指标、服务状态、后台进程超时包装、备份目录/钩子等）不保证在 Windows 远端可用，且上游要求 `PLATFORM=windows` 时跳过 `timeout` 包装。本插件未对 Windows 远端做实际验证。
+
 ## 已知限制与设计取舍
 
 - **UI 是源码内嵌 + 构建期适配**，不是运行时加载上游页面：因此无 iframe、无跨域、主题可跟随 DSH。代价是上游 UI 的内部结构变化需要更新补丁锚点（构建时会响亮失败）。
