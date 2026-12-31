@@ -1,5 +1,5 @@
 {
-  "name": "dsh-ssh-manager",
+  "name": "@stofone/dsh-ssh-manager",
   "version": "0.1.0",
   "description": "Embed the mcp-ssh-manager control plane in DeepSeek Harness and expose its SSH tools as native DSH tools.",
   "license": "MIT",
@@ -16,7 +16,8 @@
     "upstream",
     "README.md",
     "LICENSE",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "docs"
   ],
   "engines": {
     "node": ">=24.9.0"
@@ -50,15 +51,15 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "archiver": "^8.0.0",
-    "mcp-ssh-manager": "4.9.0"
+    "mcp-ssh-manager": "4.9.0",
+    "yazl": "^3.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.18",
-    "@types/archiver": "^8.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/yazl": "^3.3.1",
     "@vitejs/plugin-react": "^5.0.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
@@ -83,5 +84,27 @@
     "typescript": "~5.7.3",
     "vite": "^6.4.6",
     "zustand": "^5.0.11"
+  },
+  "author": "STofone",
+  "homepage": "https://github.com/STofone/dsh-ssh-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/STofone/dsh-ssh-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/STofone/dsh-ssh-manager/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "ssh",
+    "ssh-manager",
+    "mcp",
+    "sftp",
+    "remote"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

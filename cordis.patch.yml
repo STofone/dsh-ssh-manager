@@ -2,4 +2,4 @@
 # and inserts the plugin row; `name` resolves to the installed package root.
 - insert:
     - id: dsh-ssh-manager
-      name: dsh-ssh-manager
+      name: "@stofone/dsh-ssh-manager"

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ZipArchive } from 'archiver';
+import { ZipFile } from 'yazl';
 import type { ControlPlaneInfo } from './control-plane.js';
 
 /** Request body size cap; paths list for a large multi-selection is still tiny. */
@@ -398,59 +398,46 @@ async function serveZip(
   });
   res.flushHeaders?.();
 
-  const archive = new ZipArchive({ zlib: { level: 6 } });
+  const zip = new ZipFile();
+  const output = zip.outputStream as Readable;
   const abort = new AbortController();
-  let settled = false;
+  let closed = false;
   const fail = (error: unknown) => {
-    if (settled) return;
-    settled = true;
+    if (closed) return;
+    closed = true;
     abort.abort();
-    try {
-      archive.abort();
-    } catch {
-      // Already aborted/closed.
-    }
-    if (!res.writableEnded) res.destroy(error instanceof Error ? error : undefined);
+    const reason = error instanceof Error ? error : undefined;
+    if (!res.writableEnded) res.destroy(reason);
   };
 
-  archive.on('warning', (error) => {
-    // Archiver warns for a missing file but continues; a vanished source should
-    // not silently produce an archive missing a file the operator selected.
-    fail(error);
-  });
-  archive.on('error', fail);
+  output.on('error', fail);
   res.once('close', () => {
-    settled = true;
+    closed = true;
     abort.abort();
-    try {
-      archive.abort();
-    } catch {
-      // Already closed.
-    }
+    output.destroy();
   });
-  archive.pipe(res);
+
+  const completion = pipeline(output, res);
+  completion.catch(fail);
 
   for (const entry of entries) {
     if (entry.kind === 'dir') {
-      archive.append(Buffer.alloc(0), { name: `${entry.name}/` });
+      zip.addEmptyDirectory(entry.name);
       continue;
     }
     const source =
       'localPath' in entry
         ? lazyLocalStream(entry.localPath)
         : lazyRemoteStream({ info: info!, server, signal: abort.signal }, entry.remotePath);
-    archive.append(source, { name: entry.name });
+    zip.addReadStream(source, entry.name);
   }
 
-  void archive
-    .finalize()
-    .catch(fail)
-    .then(() => {
-      if (!settled) {
-        settled = true;
-        if (!res.writableEnded) res.end();
-      }
-    });
+  zip.end();
+  try {
+    await completion;
+  } catch {
+    // Already reported through `fail`; the handler checks headersSent.
+  }
 }
 
 function lazyLocalStream(filePath: string): Readable {

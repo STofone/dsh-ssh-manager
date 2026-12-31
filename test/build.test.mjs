@@ -10,7 +10,7 @@ const read = (relative) => fs.readFileSync(path.join(repoRoot, relative), 'utf8'
 test('client bundle keeps the loader factory and entry exports', () => {
   const code = read('lib/client.js');
   assert.match(code, /^window\.__ModuleLoader__\.load\(/);
-  assert.match(code, /id: "dsh-ssh-manager"/);
+  assert.match(code, /id: "@stofone\/dsh-ssh-manager"/);
   assert.match(code, /factory: \(require\) =>/);
   assert.match(code, /exports\.apply=/);
   assert.match(code, /exports\.inject=/);
