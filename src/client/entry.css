@@ -1,0 +1,42 @@
+@import '../../upstream/ui/src/globals.css';
+@source '../../upstream/ui/src';
+@import 'allotment/dist/style.css';
+
+/*
+ * Panel plumbing owned by the plugin (not upstream). The scoping pass keeps
+ * these selectors untouched because they already start with `.dsh-ssh-manager-`.
+ */
+.dsh-ssh-manager-view {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dsh-ssh-manager-root {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: 'Karla', 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dsh-ssh-manager-root *,
+.dsh-ssh-manager-root *::before,
+.dsh-ssh-manager-root *::after {
+  box-sizing: border-box;
+}
+
+.dsh-ssh-manager-error {
+  padding: 16px;
+  color: #b91c1c;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}

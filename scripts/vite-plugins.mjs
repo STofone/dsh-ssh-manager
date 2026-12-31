@@ -1,0 +1,206 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const repoRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+export const upstreamUiRoot = path.join(repoRoot, 'upstream/ui');
+
+const VIRTUAL_CSS = 'virtual:dsh-ssh-manager-css';
+const VIRTUAL_PORTAL = 'virtual:dsh-ssh-manager-portal';
+const PORTAL_IMPORT = `import { usePortalContainer } from '${VIRTUAL_PORTAL}';`;
+const PORTAL_FILES = new Set([
+  'src/components/ui/select.tsx',
+  'src/components/ui/popover.tsx',
+  'src/components/ui/context-menu.tsx',
+  'src/components/ui/dialog.tsx',
+  'src/components/ui/alert-dialog.tsx',
+  'src/components/ui/dropdown-menu.tsx',
+  'src/components/ui/tooltip.tsx',
+]);
+
+function fail(file, message) {
+  throw new Error(`[upstream patch] ${file}: ${message}`);
+}
+
+function replaceCount(code, search, replacement, expected, file) {
+  const parts = code.split(search);
+  const count = parts.length - 1;
+  if (count !== expected) {
+    fail(file, `expected ${expected} occurrence(s) of ${JSON.stringify(search)}, found ${count}. Upstream likely changed; update scripts/vite-plugins.mjs.`);
+  }
+  return parts.join(replacement);
+}
+
+function relativeSource(id) {
+  if (!id || id.startsWith('\0')) return undefined;
+  const clean = id.split('?')[0];
+  const rel = path.relative(upstreamUiRoot, clean);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return undefined;
+  return rel.split(path.sep).join('/');
+}
+
+function patchPortalFile(code, file) {
+  if (!code.includes(PORTAL_IMPORT)) {
+    code = `${PORTAL_IMPORT}\n${code}`;
+  }
+  const pattern = /<([A-Za-z][A-Za-z0-9]*)\.Portal(\s|>)/g;
+  let count = 0;
+  code = code.replace(pattern, (_match, component, gap) => {
+    count += 1;
+    return `<${component}.Portal container={usePortalContainer()}${gap}`;
+  });
+  if (count === 0) {
+    fail(file, 'no Radix Portal opening tag found; cannot attach the embedded portal container.');
+  }
+  return code;
+}
+
+const PATCHES = {
+  'src/App.tsx'(code) {
+    return replaceCount(
+      code,
+      'flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground',
+      'flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground',
+      1,
+      'src/App.tsx',
+    );
+  },
+
+  'src/stores/theme.ts'(code) {
+    code = replaceCount(
+      code,
+      `function systemPrefers(): 'light' | 'dark' {
+  try {
+    return query().matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}`,
+      `function systemPrefers(): 'light' | 'dark' {
+  try {
+    if (document.body?.hasAttribute('data-ds-dark-theme')) return 'dark';
+    const source = document.documentElement.getAttribute('data-ds-theme-source');
+    if (source === 'dark') return 'dark';
+    if (source === 'light') return 'light';
+    return query().matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}`,
+      1,
+      'src/stores/theme.ts',
+    );
+    code = replaceCount(
+      code,
+      `function apply(resolved: 'light' | 'dark') {
+  document.documentElement.classList.toggle('dark', resolved === 'dark');
+  // Tells the browser to draw its own scrollbars and form controls to match,
+  // which is the difference between a dark page and a dark application.
+  document.documentElement.style.colorScheme = resolved;
+}`,
+      `function apply(resolved: 'light' | 'dark') {
+  const root = document.querySelector<HTMLElement>('[data-dsh-ssh-manager-root]');
+  if (!root) return;
+  root.classList.toggle('dark', resolved === 'dark');
+  // Tells the browser to draw its own scrollbars and form controls to match,
+  // which is the difference between a dark page and a dark application.
+  root.style.colorScheme = resolved;
+}`,
+      1,
+      'src/stores/theme.ts',
+    );
+    return code;
+  },
+
+  'src/lib/i18n.ts'(code) {
+    return replaceCount(
+      code,
+      'document.documentElement.lang = language;',
+      "document.querySelector<HTMLElement>('[data-dsh-ssh-manager-root]')?.setAttribute('lang', language);",
+      2,
+      'src/lib/i18n.ts',
+    );
+  },
+
+  'src/lib/api.ts'(code) {
+    return replaceCount(
+      code,
+      'return `${path}?${query}`;',
+      'return `/dsh-ssh-manager${path}?${query}`;',
+      1,
+      'src/lib/api.ts',
+    );
+  },
+
+  'src/pages/FilesPage.tsx'(code) {
+    return replaceCount(
+      code,
+      "import 'allotment/dist/style.css';",
+      '',
+      1,
+      'src/pages/FilesPage.tsx',
+    );
+  },
+
+  'src/components/ui/animated-grid.tsx'(code) {
+    code = replaceCount(
+      code,
+      "document.documentElement.classList.contains('dark')",
+      "(document.querySelector('[data-dsh-ssh-manager-root]')?.classList.contains('dark') ?? false)",
+      2,
+      'src/components/ui/animated-grid.tsx',
+    );
+    return replaceCount(
+      code,
+      "observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })",
+      "const root = document.querySelector('[data-dsh-ssh-manager-root]'); if (root) observer.observe(root, { attributes: true, attributeFilter: ['class'] })",
+      1,
+      'src/components/ui/animated-grid.tsx',
+    );
+  },
+};
+
+export function upstreamPatches() {
+  return {
+    name: 'dsh-ssh-manager:upstream-patches',
+    enforce: 'pre',
+    resolveId(id) {
+      if (id === VIRTUAL_PORTAL) return path.join(repoRoot, 'src/client/portal.ts');
+      return null;
+    },
+    load(id) {
+      if (id.startsWith('\0')) return null;
+      return null;
+    },
+    transform(code, id) {
+      const rel = relativeSource(id);
+      if (!rel) return null;
+      if (PORTAL_FILES.has(rel)) {
+        return { code: patchPortalFile(code, rel), map: null };
+      }
+      const patch = PATCHES[rel];
+      if (!patch) return null;
+      return { code: patch(code), map: null };
+    },
+  };
+}
+
+export function dshCssVirtual(cssPath) {
+  return {
+    name: 'dsh-ssh-manager:virtual-css',
+    enforce: 'pre',
+    resolveId(id) {
+      if (id === VIRTUAL_CSS) return `\0${VIRTUAL_CSS}`;
+      return null;
+    },
+    load(id) {
+      if (id === `\0${VIRTUAL_CSS}`) {
+        if (!fs.existsSync(cssPath)) {
+          throw new Error(`[dsh-ssh-manager] ${cssPath} is missing; run "npm run build:css" first.`);
+        }
+        return `export default ${JSON.stringify(fs.readFileSync(cssPath, 'utf8'))};`;
+      }
+      return null;
+    },
+  };
+}
