@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { sshManagerDataDir } from './paths.js';
@@ -69,5 +69,38 @@ export function migrateLegacyDataDir(options: MigrationOptions = {}): MigrationR
     throw error;
   }
   rmSync(staging, { recursive: true, force: true });
+  rewriteLegacyConfigPaths(targetDir, legacyDir);
   return result(true);
+}
+
+/** Recursively point paths inside the old data directory at the new one. */
+export function rewriteLegacyConfigPaths(targetDir: string, legacyDir: string): void {
+  const configFile = join(targetDir, 'config.json');
+  if (!existsSync(configFile)) return;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(configFile, 'utf8'));
+    const rewritten = rewritePaths(parsed, legacyDir, targetDir);
+    if (JSON.stringify(rewritten) !== JSON.stringify(parsed)) {
+      writeFileSync(configFile, `${JSON.stringify(rewritten, null, 2)}\n`, { mode: 0o600 });
+    }
+  } catch {
+    // A malformed or unreadable config is left as copied.
+  }
+}
+
+function rewritePaths(value: unknown, legacyDir: string, targetDir: string): unknown {
+  if (typeof value === 'string') {
+    if (value === legacyDir) return targetDir;
+    if (value.startsWith(`${legacyDir}/`) || value.startsWith(`${legacyDir}\\`)) {
+      return join(targetDir, value.slice(legacyDir.length + 1));
+    }
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((item) => rewritePaths(item, legacyDir, targetDir));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, rewritePaths(item, legacyDir, targetDir)]),
+    );
+  }
+  return value;
 }

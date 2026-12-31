@@ -29,6 +29,23 @@ test('copies legacy ~/.ssh-manager state into the DSH data directory', () => {
   assert.equal(fs.existsSync(path.join(legacyDir, 'config.json')), true);
 });
 
+test('rewrites absolute paths inside the legacy data directory in config.json', () => {
+  const { root, legacyDir, targetDir } = fixture();
+  fs.writeFileSync(
+    path.join(legacyDir, 'config.json'),
+    JSON.stringify({
+      history_file: path.join(legacyDir, 'history'),
+      nested: { key_path: legacyDir, untouched: '/opt/keep' },
+    }),
+  );
+  const result = migrateLegacyDataDir({ targetDir, legacyDir, env: {}, homeDir: root });
+  assert.equal(result.migrated, true);
+  const config = JSON.parse(fs.readFileSync(path.join(targetDir, 'config.json'), 'utf8'));
+  assert.equal(config.history_file, path.join(targetDir, 'history'));
+  assert.equal(config.nested.key_path, targetDir);
+  assert.equal(config.nested.untouched, '/opt/keep');
+});
+
 test('does not migrate twice and never overwrites an existing target', () => {
   const { root, legacyDir, targetDir } = fixture();
   fs.mkdirSync(targetDir, { recursive: true });
