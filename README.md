@@ -77,16 +77,16 @@ ssh-manager control（127.0.0.1:随机端口，随机 token）
 ```bash
 # 1) 从 npm 安装（包名带 @stofone 前缀；未加 scope 的 dsh-ssh-manager 属于另一项目）
 #    刚发布的版本 pnpm 在 24 小时内不会自动选中，建议写明版本号
-dsh plugin --profile web add @stofone/dsh-ssh-manager@0.1.0
+dsh plugin --profile web add @stofone/dsh-ssh-manager@0.1.1
 
 # 2) 本地开发：把仓库链接进 DSH web profile
 dsh plugin --profile web add link:/workspace/dsh-ssh-manager
 
 # 3) 或先打包再安装
 npm pack
-dsh plugin --profile web add ./stofone-dsh-ssh-manager-0.1.0.tgz
+dsh plugin --profile web add ./stofone-dsh-ssh-manager-0.1.1.tgz
 # 若宿主 pnpm（如 pnpm 12）因 ssh2/cpu-features 的构建脚本未获批而报 ERR_PNPM_IGNORED_BUILDS：
-# dsh plugin --profile web add --config.strict-dep-builds=false ./stofone-dsh-ssh-manager-0.1.0.tgz
+# dsh plugin --profile web add --config.strict-dep-builds=false ./stofone-dsh-ssh-manager-0.1.1.tgz
 # 这两个依赖的构建脚本是可选的（跳过时 ssh2 使用纯 JS 实现），也可先执行 pnpm approve-builds。
 
 # 4) 重启 DSH Web

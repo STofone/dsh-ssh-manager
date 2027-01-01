@@ -1,6 +1,6 @@
 {
   "name": "@stofone/dsh-ssh-manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Embed the mcp-ssh-manager control plane in DeepSeek Harness and expose its SSH tools as native DSH tools.",
   "license": "MIT",
   "type": "module",
