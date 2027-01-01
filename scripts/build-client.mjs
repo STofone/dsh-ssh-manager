@@ -37,7 +37,7 @@ await build({
     rollupOptions: {
       input: path.join(repoRoot, 'src/client/index.tsx'),
       preserveEntrySignatures: 'strict',
-      external: ['react', 'react/jsx-runtime'],
+      external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
       output: {
         format: 'cjs',
         exports: 'named',
@@ -52,6 +52,15 @@ await build({
 const code = fs.readFileSync(path.join(outDir, 'client.js'), 'utf8');
 if (/^\s*(import|export)\s/m.test(code)) {
   throw new Error('[build:client] output still contains ESM syntax; the DSH client loader needs a CJS factory.');
+}
+if (/ReactCurrentBatchConfig|react-dom\.production/.test(code)) {
+  throw new Error('[build:client] react-dom was bundled into the client; it must come from the DSH loader (React 19 host breaks bundled React 18 internals).');
+}
+const required = [...code.matchAll(/require\(["']([^"']+)["']\)/g)].map((match) => match[1]).sort();
+for (const mod of ['react', 'react/jsx-runtime', 'react-dom/client']) {
+  if (!required.includes(mod)) {
+    throw new Error(`[build:client] expected ${mod} to be an external require, got ${JSON.stringify([...new Set(required)])}`);
+  }
 }
 const wrapped = `window.__ModuleLoader__.load({
   id: ${JSON.stringify(pkg.name)},

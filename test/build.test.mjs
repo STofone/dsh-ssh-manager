@@ -20,7 +20,8 @@ test('client bundle keeps the loader factory and entry exports', () => {
 test('client bundle only requires platform-provided React modules', () => {
   const code = read('lib/client.js');
   const required = [...code.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1]);
-  assert.deepEqual([...new Set(required)].sort(), ['react', 'react/jsx-runtime']);
+  assert.deepEqual([...new Set(required)].sort(), ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime']);
+  assert.ok(!code.includes('ReactCurrentBatchConfig'), 'react-dom must not be bundled: DSH 0.3 ships React 19 and its internals break React 18 copies');
 });
 
 test('panel CSS is scoped to the plugin root and keeps Tailwind utilities', () => {
